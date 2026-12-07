@@ -38,6 +38,11 @@ pub fn process(
         return Err(ProgramError::MissingRequiredSignature);
     }
 
+    if cap_account.key.ne(payer.key) {
+        msg!("Recipient cap account must be the payer");
+        return Err(ProcessError::InvalidOwner)?;
+    }
+
     let CreateRecipientParams { slots } = params;
 
     if slots.is_empty() {

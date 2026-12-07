@@ -12,10 +12,13 @@ use crate::{
     error::ProcessError, processor::misc::pack_state_to_account,
     state::{players, GameState, ServerJoin, ServerState}
 };
-use crate::{constants::MAX_SERVER_NUM, types::ServeParams};
+use crate::{
+    constants::{MAX_SERVER_NUM, SERVER_PROFILE_SEED},
+    types::ServeParams,
+};
 
 #[inline(never)]
-pub fn process(_program_id: &Pubkey, accounts: &[AccountInfo], params: ServeParams) -> ProgramResult {
+pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: ServeParams) -> ProgramResult {
     let ServeParams { } = params;
     let account_iter = &mut accounts.iter();
 
@@ -41,13 +44,28 @@ pub fn process(_program_id: &Pubkey, accounts: &[AccountInfo], params: ServePara
     }
 
     let server_account = next_account_info(account_iter)?;
+
+    if server_account.owner.ne(program_id) {
+        return Err(ProgramError::InvalidAccountOwner);
+    }
+
     let server_state = ServerState::try_from_slice(&server_account.try_borrow_data()?)?;
 
     if !server_state.is_initialized() {
         return Err(ProcessError::ServerAccountNotAvailable)?;
     }
 
-    if game_state.servers.iter().any(|s| s.addr.eq(server_account.key)) {
+    let expected_server =
+        Pubkey::create_with_seed(payer_account.key, SERVER_PROFILE_SEED, program_id)?;
+    if server_account.key.ne(&expected_server) || server_state.addr.ne(server_account.key) {
+        return Err(ProcessError::InvalidAccountPubkey)?;
+    }
+
+    if server_state.owner.ne(payer_account.key) {
+        return Err(ProcessError::InvalidOwner)?;
+    }
+
+    if game_state.servers.iter().any(|s| s.addr.eq(payer_account.key)) {
         return Err(ProcessError::DuplicateServerJoin)?;
     }
 
@@ -60,7 +78,7 @@ pub fn process(_program_id: &Pubkey, accounts: &[AccountInfo], params: ServePara
     if game_state
         .servers
         .iter()
-        .any(|s| s.addr.eq(server_account.key))
+        .any(|s| s.addr.eq(payer_account.key))
     {
         return Err(ProcessError::DuplicateServerJoin)?;
     }

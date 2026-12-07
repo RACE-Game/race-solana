@@ -46,6 +46,14 @@ pub fn process(
     }
     let mut game_state = GameState::try_from_slice(&game_account.try_borrow_data()?)?;
 
+    let transactor_addr = game_state
+        .transactor_addr
+        .as_ref()
+        .ok_or(ProcessError::MissingTransactorAddress)?;
+    if transactor_account.key.ne(transactor_addr) {
+        return Err(ProcessError::SignerNotTransactor)?;
+    }
+
     for reject_deposit in reject_deposits {
         let Some(deposit) = game_state
             .deposits

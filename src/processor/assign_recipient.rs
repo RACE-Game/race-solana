@@ -1,7 +1,11 @@
 use borsh::BorshDeserialize;
 use solana_program::{account_info::{AccountInfo, next_account_info}, entrypoint::ProgramResult, pubkey::Pubkey, program_error::ProgramError};
 
-use crate::{types::AssignRecipientParams, state::{RecipientState, RecipientSlotOwner}};
+use crate::{
+    error::ProcessError,
+    state::{RecipientSlotOwner, RecipientState},
+    types::AssignRecipientParams,
+};
 
 use super::misc::pack_state_to_account;
 
@@ -26,6 +30,15 @@ pub fn process(
     }
 
     let mut recipient_state = RecipientState::try_from_slice(&recipient_account.try_borrow_data()?)?;
+
+    if !recipient_state.is_initialized {
+        return Err(ProcessError::InvalidRecipientAddress)?;
+    }
+
+    match recipient_state.cap_addr {
+        Some(cap_addr) if cap_addr.eq(payer.key) => {}
+        _ => return Err(ProcessError::NoRecipientUpdateCap)?,
+    }
 
     for slot in recipient_state.slots.iter_mut() {
         for share in slot.shares.iter_mut() {
