@@ -282,6 +282,9 @@ pub enum ProcessError {
     /// 45
     #[error("Invalid profile version")]
     InvalidProfileVersion,
+
+    #[error("Missing transactor address")]
+    MissingTransactorAddress,
 }
 
 impl From<ProcessError> for ProgramError {

@@ -86,6 +86,14 @@ pub fn process(
         return Err(ProcessError::InvalidNextSettleVersion)?;
     }
 
+    if let Some(ref transactor_addr) = &game_state.transactor_addr {
+	if transactor_account.key.ne(transactor_addr) {
+	    return Err(ProcessError::SignerNotTransactor)?;
+	}
+    } else {
+	return Err(ProcessError::MissingTransactorAddress)?;
+    }
+
     if stake_account.key.ne(&game_state.stake_account) {
         msg!("Stake account expected: {:?}", game_state.stake_account);
         msg!("Stake account given: {:?}", stake_account.key);
