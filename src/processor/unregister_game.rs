@@ -21,17 +21,17 @@ pub fn process(_programe_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult
 
     let mut registry_state = RegistryState::try_from_slice(&registry_account.try_borrow_data()?)?;
 
+    // For private games, only owner can remove games
     if registry_state.is_private && registry_state.owner.ne(payer.key) {
         return Err(ProcessError::InvalidOwner)?;
     }
 
-    // An empty game account can be removed without checking
-    if !game_account.data_is_empty() {
+    // Owner can remove any game, non-owner can remove their own games.
+    if registry_state.owner.ne(payer.key) && !game_account.data_is_empty() {
         if game_account.data.borrow()[0] != 1 {
             return Err(ProgramError::UninitializedAccount);
         }
         let game_state = GameState::try_from_slice(&game_account.try_borrow_data()?)?;
-
         if game_state.owner.ne(payer.key) {
             return Err(ProcessError::InvalidOwner)?;
         }
