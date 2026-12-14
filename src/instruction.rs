@@ -1,5 +1,8 @@
 use crate::types::{
-    AssignRecipientParams, AttachBonusParams, CreateGameAccountParams, CreatePlayerProfileParams, CreateRecipientParams, CreateRegistrationParams, DepositParams, JoinParams, PublishParams, RecipientSlotInit, RegisterServerParams, RejectDepositsParams, ServeParams, SettleParams, VoteParams
+    AssignRecipientParams, AttachBonusParams, CreateGameAccountParams, CreatePlayerProfileParams,
+    CreateRecipientParams, CreateRegistrationParams, DepositParams, JoinParams, PublishParams,
+    RecipientSlotInit, RegisterServerParams, RejectDepositsParams, ServeParams, SettleParams,
+    UpdatePlayerCredentialsParams, UpdateServerCredentialsParams, VoteParams,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use solana_program::program_error::ProgramError;
@@ -223,10 +226,55 @@ pub enum RaceInstruction {
     /// 3. `[]` The SPL token program
     /// 4. `[]` The system program
     AddRecipientSlot { params: RecipientSlotInit },
+
+    /// #[19] Rotate the credentials of the signer's player profile.
+    ///
+    /// Accounts expected:
+    /// 0. `[signer]` The owner of the player profile
+    /// 1. `[writable]` The player profile account
+    /// 2. `[]` The system program
+    UpdatePlayerCredentials {
+        params: UpdatePlayerCredentialsParams,
+    },
+
+    /// #[20] Rotate the credentials of the signer's server profile.
+    ///
+    /// Accounts expected:
+    /// 0. `[signer]` The owner of the server profile
+    /// 1. `[writable]` The server profile account
+    /// 2. `[]` The system program
+    UpdateServerCredentials {
+        params: UpdateServerCredentialsParams,
+    },
 }
 
 impl RaceInstruction {
     pub fn unpack(src: &[u8]) -> Result<Self, ProgramError> {
         Ok(RaceInstruction::try_from_slice(src).unwrap())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{UpdatePlayerCredentialsParams, UpdateServerCredentialsParams};
+
+    #[test]
+    fn update_instruction_discriminants_are_stable() {
+        let player = borsh::to_vec(&RaceInstruction::UpdatePlayerCredentials {
+            params: UpdatePlayerCredentialsParams {
+                credentials: vec![],
+            },
+        })
+        .unwrap();
+        let server = borsh::to_vec(&RaceInstruction::UpdateServerCredentials {
+            params: UpdateServerCredentialsParams {
+                credentials: vec![],
+            },
+        })
+        .unwrap();
+
+        assert_eq!(player[0], 19);
+        assert_eq!(server[0], 20);
     }
 }

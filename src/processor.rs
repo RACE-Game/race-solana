@@ -1,37 +1,38 @@
 use crate::instruction::RaceInstruction;
 use solana_program::{account_info::AccountInfo, entrypoint::ProgramResult, msg, pubkey::Pubkey};
 
+mod add_recipient_slot;
+mod assign_recipient;
+mod attach_bonus;
 mod close_game;
 mod create_game;
 mod create_profile;
+mod create_recipient;
 mod create_registry;
+mod credentials;
+mod deposit;
 mod join;
 mod misc;
 mod publish_game;
+mod recipient_claim;
 mod register_game;
 mod register_server;
+mod reject_deposits;
 mod serve;
 mod settle;
 mod unregister_game;
+mod update_player_credentials;
+mod update_server_credentials;
 mod vote;
-mod create_recipient;
-mod assign_recipient;
-mod recipient_claim;
-mod deposit;
-mod attach_bonus;
-mod reject_deposits;
-mod add_recipient_slot;
 
 pub fn process(
     program_id: &Pubkey,
     accounts: &[AccountInfo],
     instruction_data: &[u8],
 ) -> ProgramResult {
-
     let instruction = RaceInstruction::unpack(instruction_data)?;
 
     let result = match instruction {
-
         RaceInstruction::CreateGameAccount { params } => {
             msg!("Create a game");
             create_game::process(program_id, accounts, params)
@@ -80,11 +81,11 @@ pub fn process(
             msg!("Publish a game as NFT");
             publish_game::process(program_id, accounts, params)
         }
-        RaceInstruction::CreateRecipient { params }=> {
+        RaceInstruction::CreateRecipient { params } => {
             msg!("Create recipient");
             create_recipient::process(program_id, accounts, *params)
         }
-        RaceInstruction::AssignRecipient { params }=> {
+        RaceInstruction::AssignRecipient { params } => {
             msg!("Assign recipient");
             assign_recipient::process(program_id, accounts, params)
         }
@@ -107,6 +108,14 @@ pub fn process(
         RaceInstruction::AddRecipientSlot { params } => {
             msg!("Add recipient slot");
             add_recipient_slot::process(program_id, accounts, params)
+        }
+        RaceInstruction::UpdatePlayerCredentials { params } => {
+            msg!("Update player credentials");
+            update_player_credentials::process(program_id, accounts, params)
+        }
+        RaceInstruction::UpdateServerCredentials { params } => {
+            msg!("Update server credentials");
+            update_server_credentials::process(program_id, accounts, params)
         }
     };
 

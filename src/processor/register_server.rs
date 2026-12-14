@@ -1,3 +1,4 @@
+use borsh::BorshDeserialize;
 use solana_program::{
     account_info::{next_account_info, AccountInfo},
     entrypoint::ProgramResult,
@@ -5,13 +6,11 @@ use solana_program::{
     program_error::ProgramError,
     pubkey::Pubkey,
 };
-use borsh::BorshDeserialize;
 
-use crate::{error::ProcessError, state::ServerState};
-use crate::constants::{SERVER_PROFILE_SEED, PROFILE_VERSION};
+use crate::constants::{PROFILE_VERSION, SERVER_PROFILE_SEED};
+use crate::processor::{credentials::validate_credentials, misc::pack_state_to_account};
 use crate::types::RegisterServerParams;
-use crate::processor::misc::pack_state_to_account;
-
+use crate::{error::ProcessError, state::ServerState};
 
 #[inline(never)]
 pub fn process(
@@ -41,10 +40,21 @@ pub fn process(
         return Err(ProcessError::InvalidAccountPubkey)?;
     }
 
-    // If old credentials exists, it can't be altered
-    if let Ok(old_server_state) = ServerState::try_from_slice(&server_account.try_borrow_data()?) {
-        if old_server_state.credentials.ne(&params.credentials) {
-            return Err(ProcessError::InconsistentCredentials)?;
+    validate_credentials(&params.credentials)?;
+
+    // Credentials of an existing server can't be altered through the normal
+    // register path. Rotation has its own owner-signed instruction.
+    if server_account.owner.eq(program_id) {
+        let data = server_account.try_borrow_data()?;
+        if data.iter().any(|byte| *byte != 0) {
+            let old_server_state = ServerState::try_from_slice(&data)
+                .map_err(|_| ProcessError::InvalidProfileVersion)?;
+            if old_server_state.version > PROFILE_VERSION {
+                return Err(ProcessError::InvalidProfileVersion)?;
+            }
+            if old_server_state.credentials.ne(&params.credentials) {
+                return Err(ProcessError::InconsistentCredentials)?;
+            }
         }
     }
 
@@ -56,7 +66,12 @@ pub fn process(
         credentials: params.credentials,
     };
 
-    pack_state_to_account(server_state, &server_account, &owner_account, &system_program)?;
+    pack_state_to_account(
+        server_state,
+        &server_account,
+        &owner_account,
+        &system_program,
+    )?;
 
     Ok(())
 }

@@ -4,22 +4,27 @@ use solana_program::{
     entrypoint::ProgramResult,
     msg,
     program_error::ProgramError,
-    pubkey::Pubkey,
     program_pack::IsInitialized,
+    pubkey::Pubkey,
 };
 
 use crate::{
-    error::ProcessError, processor::misc::pack_state_to_account,
-    state::{players, GameState, ServerJoin, ServerState}
+    constants::{MAX_SERVER_NUM, PROFILE_VERSION, SERVER_PROFILE_SEED},
+    types::ServeParams,
 };
 use crate::{
-    constants::{MAX_SERVER_NUM, SERVER_PROFILE_SEED},
-    types::ServeParams,
+    error::ProcessError,
+    processor::misc::pack_state_to_account,
+    state::{players, GameState, ServerJoin, ServerState},
 };
 
 #[inline(never)]
-pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: ServeParams) -> ProgramResult {
-    let ServeParams { } = params;
+pub fn process(
+    program_id: &Pubkey,
+    accounts: &[AccountInfo],
+    params: ServeParams,
+) -> ProgramResult {
+    let ServeParams {} = params;
     let account_iter = &mut accounts.iter();
 
     let payer_account = next_account_info(account_iter)?;
@@ -54,6 +59,9 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: ServeParam
     if !server_state.is_initialized() {
         return Err(ProcessError::ServerAccountNotAvailable)?;
     }
+    if server_state.version != PROFILE_VERSION {
+        return Err(ProcessError::InvalidProfileVersion)?;
+    }
 
     let expected_server =
         Pubkey::create_with_seed(payer_account.key, SERVER_PROFILE_SEED, program_id)?;
@@ -65,7 +73,11 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: ServeParam
         return Err(ProcessError::InvalidOwner)?;
     }
 
-    if game_state.servers.iter().any(|s| s.addr.eq(payer_account.key)) {
+    if game_state
+        .servers
+        .iter()
+        .any(|s| s.addr.eq(payer_account.key))
+    {
         return Err(ProcessError::DuplicateServerJoin)?;
     }
 
@@ -98,7 +110,11 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: ServeParam
     game_state.servers.push(server_to_join);
     game_state.access_version = new_access_version;
 
-    players::set_versions(&mut players_reg_account.try_borrow_mut_data()?, game_state.access_version, game_state.settle_version)?;
+    players::set_versions(
+        &mut players_reg_account.try_borrow_mut_data()?,
+        game_state.access_version,
+        game_state.settle_version,
+    )?;
 
     msg!(
         "Server {} joins game {}",

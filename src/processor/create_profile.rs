@@ -1,3 +1,4 @@
+use borsh::BorshDeserialize;
 use solana_program::{
     account_info::{next_account_info, AccountInfo},
     entrypoint::ProgramResult,
@@ -8,13 +9,11 @@ use solana_program::{
     system_instruction,
     sysvar::Sysvar,
 };
-use borsh::BorshDeserialize;
 
-use crate::{error::ProcessError, state::PlayerState};
 use crate::constants::{PLAYER_PROFILE_SEED, PROFILE_VERSION};
+use crate::processor::{credentials::validate_credentials, misc::pack_state_to_account};
 use crate::types::CreatePlayerProfileParams;
-use crate::processor::misc::pack_state_to_account;
-
+use crate::{error::ProcessError, state::PlayerState};
 
 #[inline(never)]
 pub fn process(
@@ -47,20 +46,25 @@ pub fn process(
         return Err(ProcessError::InvalidAccountPubkey)?;
     }
 
+    validate_credentials(&params.credentials)?;
+
     let pfp_pubkey = if pfp_account.key.eq(&Pubkey::default()) {
         None
     } else {
         Some(pfp_account.key.clone())
     };
 
-    // Credentials of an existing v2 profile can't be altered. Zeroed or
-    // legacy (pre-credentials) data doesn't count, so that a closed profile
-    // can be recreated and a legacy profile upgraded.
+    // Credentials of an existing profile can't be altered through the normal
+    // create path. Rotation has its own owner-signed instruction.
     if profile_account.owner.eq(program_id) {
-        if let Ok(old_profile_state) = PlayerState::try_from_slice(&profile_account.try_borrow_data()?) {
-            if old_profile_state.version.eq(&PROFILE_VERSION)
-                && old_profile_state.credentials.ne(&params.credentials)
-            {
+        let data = profile_account.try_borrow_data()?;
+        if data.iter().any(|byte| *byte != 0) {
+            let old_profile_state = PlayerState::try_from_slice(&data)
+                .map_err(|_| ProcessError::InvalidProfileVersion)?;
+            if old_profile_state.version > PROFILE_VERSION {
+                return Err(ProcessError::InvalidProfileVersion)?;
+            }
+            if old_profile_state.credentials.ne(&params.credentials) {
                 return Err(ProcessError::InconsistentCredentials)?;
             }
         }
@@ -100,7 +104,12 @@ pub fn process(
 
     // Grows the account when the serialized state exceeds its current size
     // and tops up rent from the owner.
-    pack_state_to_account(profile_state, &profile_account, &owner_account, &system_program)?;
+    pack_state_to_account(
+        profile_state,
+        &profile_account,
+        &owner_account,
+        &system_program,
+    )?;
 
     Ok(())
 }

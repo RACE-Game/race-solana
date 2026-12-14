@@ -1,4 +1,4 @@
-use solana_program::{program_error::ProgramError, msg};
+use solana_program::{msg, program_error::ProgramError};
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -282,6 +282,9 @@ pub enum ProcessError {
     /// 45
     #[error("Invalid profile version")]
     InvalidProfileVersion,
+
+    #[error("Invalid credentials")]
+    InvalidCredentials,
 
     #[error("Missing transactor address")]
     MissingTransactorAddress,

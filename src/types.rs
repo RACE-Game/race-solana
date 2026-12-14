@@ -3,7 +3,9 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use solana_program::pubkey::Pubkey;
 
-use crate::state::{EntryLock, EntryType, RecipientSlot, RecipientSlotOwner, RecipientSlotShare, RecipientSlotType};
+use crate::state::{
+    EntryLock, EntryType, RecipientSlot, RecipientSlotOwner, RecipientSlotShare, RecipientSlotType,
+};
 
 #[cfg_attr(test, derive(PartialEq, Eq))]
 #[derive(BorshDeserialize, BorshSerialize, Debug, Clone)]
@@ -34,7 +36,13 @@ pub struct RecipientSlotInit {
 
 impl From<RecipientSlotInit> for RecipientSlot {
     fn from(value: RecipientSlotInit) -> Self {
-        let RecipientSlotInit { id, slot_type, token_addr, stake_addr, init_shares } = value;
+        let RecipientSlotInit {
+            id,
+            slot_type,
+            token_addr,
+            stake_addr,
+            init_shares,
+        } = value;
         let shares = init_shares.into_iter().map(Into::into).collect();
         Self {
             id,
@@ -101,6 +109,16 @@ pub struct CreatePlayerProfileParams {
     pub credentials: Vec<u8>,
 }
 
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+pub struct UpdatePlayerCredentialsParams {
+    pub credentials: Vec<u8>,
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+pub struct UpdateServerCredentialsParams {
+    pub credentials: Vec<u8>,
+}
+
 /// The player status in settlement.
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum PlayerStatus {
@@ -163,8 +181,7 @@ pub struct JoinParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct ServeParams {
-}
+pub struct ServeParams {}
 
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct DepositParams {
@@ -193,12 +210,12 @@ pub struct PublishParams {
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, Clone)]
 pub struct CreateRecipientParams {
-    pub slots: Box<Vec<RecipientSlotInit>>
+    pub slots: Box<Vec<RecipientSlotInit>>,
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 pub struct AssignRecipientParams {
-    pub identifier: String
+    pub identifier: String,
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
