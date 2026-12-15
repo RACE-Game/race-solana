@@ -297,6 +297,9 @@ pub enum ProcessError {
 
     #[error("Duplicated bonus identifier")]
     DuplicatedBonusIdentifier,
+
+    #[error("Instruction deprecated")]
+    InstructionDeprecated,
 }
 
 impl From<ProcessError> for ProgramError {
