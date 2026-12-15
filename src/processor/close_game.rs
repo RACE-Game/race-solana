@@ -11,7 +11,7 @@ use solana_program::{
 
 use crate::{
     error::ProcessError,
-    processor::misc::{general_transfer, is_native_mint},
+    processor::misc::{general_transfer, is_native_mint, validate_token_program},
     state::GameState,
 };
 use spl_token::instruction::close_account;
@@ -89,6 +89,8 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     let token_program = next_account_info(account_iter)?;
     let _system_program = next_account_info(account_iter)?;
 
+    validate_token_program(token_program)?;
+
     if game_account.data.borrow()[0] != 1 {
         return Err(ProgramError::UninitializedAccount);
     }
@@ -97,6 +99,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     if game_state.owner.ne(&owner_account.key) {
         return Err(ProcessError::InvalidOwner)?;
     }
+
     if game_state.stake_account.ne(stake_account.key) {
         return Err(ProcessError::InvalidStakeAccount)?;
     }

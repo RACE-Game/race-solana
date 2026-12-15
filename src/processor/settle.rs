@@ -27,7 +27,10 @@ use solana_program::{
 use spl_token::instruction::close_account;
 use spl_token::state::Account;
 
-use super::misc::{general_transfer, is_native_mint, pack_state_to_account, validate_receiver};
+use super::misc::{
+    general_transfer, is_native_mint, pack_state_to_account, validate_receiver,
+    validate_token_account_owner, validate_token_program,
+};
 
 #[inline(never)]
 pub fn process(
@@ -66,6 +69,8 @@ pub fn process(
 
     let system_program = next_account_info(&mut account_iter)?;
 
+    validate_token_program(token_program)?;
+
     if !transactor_account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
     }
@@ -92,6 +97,14 @@ pub fn process(
 	}
     } else {
 	return Err(ProcessError::MissingTransactorAddress)?;
+    }
+
+    if recipient_account.key.ne(&game_state.recipient_addr) {
+	return Err(ProcessError::InvalidRecipientAddress)?;
+    }
+
+    if players_reg_account.key.ne(&game_state.players_reg_account) {
+	return Err(ProcessError::InvalidPlayersRegAccount)?;
     }
 
     if stake_account.key.ne(&game_state.stake_account) {
@@ -196,6 +209,7 @@ fn validate_balance<'a, 'b>(
     let stake_amount = if is_native_mint(&game_state.token_mint) {
         stake_account.lamports()
     } else {
+        validate_token_account_owner(stake_account)?;
         let token_state = Account::unpack(&stake_account.try_borrow_data()?)?;
         token_state.amount
     };

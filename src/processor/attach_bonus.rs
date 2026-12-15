@@ -2,7 +2,10 @@
 //! The bonus are stored in a dedicated token account which will be given the authority of PDA.
 //! Only SPL bonus is supported, SOL/WSOL are not supported.
 
-use crate::processor::misc::{is_native_mint, pack_state_to_account};
+use crate::processor::misc::{
+    is_native_mint, pack_state_to_account, validate_token_account_owner,
+    validate_token_program,
+};
 use crate::state::Bonus;
 use crate::types::AttachBonusParams;
 use crate::{
@@ -37,6 +40,8 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: AttachBonu
 
     let system_program = next_account_info(account_iter)?;
 
+    validate_token_program(token_program)?;
+
     if params.identifiers.iter().any(|i| i.len() > 16 || i.is_empty()) {
         return Err(ProcessError::InvalidIdentifierLength)?;
     }
@@ -62,8 +67,16 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: AttachBonu
 
     for identifier in params.identifiers {
 
+	// The identifier must be unused
+	for bonus in game_state.bonuses.iter() {
+	    if bonus.identifier.eq(&identifier) {
+		return Err(ProcessError::DuplicatedBonusIdentifier)?;
+	    }
+	}
+
         let temp_account = next_account_info(account_iter)?;
 
+        validate_token_account_owner(temp_account)?;
         let temp_state = Account::unpack(&temp_account.try_borrow_data()?)?;
 
         if is_native_mint(&temp_state.mint) {
@@ -94,6 +107,11 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: AttachBonu
             &set_authority_ix,
             &[temp_account.clone(), payer_account.clone(), token_program.clone()],
         )?;
+    }
+
+    // Make sure we don't have more than 10 bonuses.
+    if game_state.bonuses.len() > 10 {
+	return Err(ProcessError::BonusesAreFull)?;
     }
 
     pack_state_to_account(game_state, game_account, payer_account, system_program)?;

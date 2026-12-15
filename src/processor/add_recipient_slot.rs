@@ -8,11 +8,16 @@ use spl_token::{
 };
 
 use crate::{
-    error::ProcessError, processor::misc::is_native_mint,
-    state::{RecipientSlot, RecipientState}, types::RecipientSlotInit,
+    error::ProcessError,
+    processor::misc::is_native_mint,
+    state::{RecipientSlot, RecipientState},
+    types::RecipientSlotInit,
 };
 
-use super::misc::pack_state_to_account;
+use super::misc::{
+    pack_state_to_account, validate_recipient_cap, validate_token_account_owner,
+    validate_token_program,
+};
 
 #[inline(never)]
 pub fn process(
@@ -34,6 +39,8 @@ pub fn process(
     let token_program = next_account_info(accounts_iter)?;
     let system_program = next_account_info(accounts_iter)?;
 
+    validate_token_program(token_program)?;
+
     if !payer_account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
     }
@@ -44,9 +51,7 @@ pub fn process(
         return Err(ProcessError::InvalidRecipientAddress)?;
     }
 
-    if recipient_state.cap_addr.is_some_and(|ca| ca.ne(&payer_account.key)) {
-        return Err(ProcessError::NoRecipientUpdateCap)?;
-    }
+    validate_recipient_cap(&recipient_state, payer_account.key)?;
 
     if recipient_state.slots.iter().find(|slot| slot.token_addr.eq(&token_addr)).is_some() {
         return Err(ProcessError::DuplicatedRecipientSlotToken)?;
@@ -65,6 +70,7 @@ pub fn process(
             return Err(ProcessError::InvalidSlotStakeAccount)?;
         }
     } else {
+        validate_token_account_owner(stake_account)?;
         let stake_account_state = Account::unpack(&stake_account.try_borrow_data()?)?;
         if stake_account_state.mint.ne(&token_addr) {
             return Err(ProgramError::InvalidArgument);

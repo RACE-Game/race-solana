@@ -120,7 +120,7 @@ pub enum RaceInstruction {
     /// 0. `[signer]` The payer account
     /// 1. `[]` The player account
     /// 2. `[]` The profile account
-    /// 3. `[writable]` The temp account
+    /// 3. `[writable, signer]` The temp account
     /// 4. `[writable]` The game account
     /// 5. `[writable]` The players reg account
     /// 6. `[]` The mint account.
@@ -132,6 +132,7 @@ pub enum RaceInstruction {
     /// (Optional)12. `[]` Other account to receive the payment. For EntryType::Ticket
     JoinGame { params: JoinParams },
 
+    /// DEPRECATED
     /// # [11] Publish a game
     ///
     /// Accounts expected:
@@ -184,7 +185,7 @@ pub enum RaceInstruction {
     /// Accounts expected:
     /// 0. `[signer]` The payer account
     /// 1. `[]` The player account
-    /// 2. `[writable]` The temp account
+    /// 2. `[writable, signer]` The temp account
     /// 3. `[writable]` The game account
     /// 4. `[writable]` The players reg account
     /// 5. `[]` The mint account

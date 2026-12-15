@@ -1,4 +1,7 @@
-use crate::processor::misc::{append_state_to_account, pack_state_to_account};
+use crate::processor::misc::{
+    append_state_to_account, pack_state_to_account, validate_token_account_owner,
+    validate_token_program,
+};
 use crate::state::{DepositStatus, PlayerDeposit, RecipientState};
 use crate::types::JoinParams;
 use crate::state::{players, PlayerState};
@@ -54,7 +57,13 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: JoinParams
 
     let system_program = next_account_info(account_iter)?;
 
+    validate_token_program(token_program)?;
+
     if !payer_account.is_signer {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+
+    if !temp_account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
     }
 
@@ -100,6 +109,10 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: JoinParams
 
     if game_state.settle_version < params.settle_version {
         return Err(ProcessError::InvalidSettleVersion)?;
+    }
+
+    if game_state.players_reg_account.ne(&players_reg_account.key) {
+	return Err(ProcessError::InvalidPlayersRegAccount)?;
     }
 
     if game_state.stake_account.ne(stake_account.key) {
@@ -167,6 +180,8 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: JoinParams
 
     if !is_native_token {
         // For SPL tokens, use token program to transfer tokens
+        validate_token_account_owner(temp_account)?;
+        validate_token_account_owner(stake_account)?;
         let temp_state = Account::unpack(&temp_account.try_borrow_data()?)?;
 
         if temp_state.amount != params.amount {
@@ -225,7 +240,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], params: JoinParams
     msg!("Add player and its deposit to game state");
 
     let player_join = PlayerJoin {
-        addr: payer_account.key.clone(),
+        addr: player_account.key.clone(),
         position,
         access_version: game_state.access_version,
     };

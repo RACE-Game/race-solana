@@ -1,5 +1,12 @@
 use crate::state::players;
-use crate::{error::ProcessError, processor::misc::pack_state_to_account, state::{DepositStatus, EntryType, GameState, PlayerDeposit}, types::DepositParams};
+use crate::{
+    error::ProcessError,
+    processor::misc::{
+        pack_state_to_account, validate_token_account_owner, validate_token_program,
+    },
+    state::{DepositStatus, EntryType, GameState, PlayerDeposit},
+    types::DepositParams,
+};
 use borsh::BorshDeserialize;
 ///! Player joins a game (cash, sng or tourney)
 use solana_program::{
@@ -39,7 +46,13 @@ pub fn process(_program_id: &Pubkey, accounts: &[AccountInfo], params: DepositPa
 
     let system_program = next_account_info(account_iter)?;
 
+    validate_token_program(token_program)?;
+
     if !payer_account.is_signer {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+
+    if !temp_account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
     }
 
@@ -56,6 +69,10 @@ pub fn process(_program_id: &Pubkey, accounts: &[AccountInfo], params: DepositPa
 
     if game_state.settle_version < params.settle_version {
         return Err(ProcessError::InvalidSettleVersion)?;
+    }
+
+    if game_state.players_reg_account.ne(&players_reg_account.key) {
+	return Err(ProcessError::InvalidPlayersRegAccount)?;
     }
 
     if game_state.stake_account.ne(stake_account.key) {
@@ -105,6 +122,8 @@ pub fn process(_program_id: &Pubkey, accounts: &[AccountInfo], params: DepositPa
 
         if !is_native_token {
         // For SPL tokens, use token program to transfer tokens
+        validate_token_account_owner(temp_account)?;
+        validate_token_account_owner(stake_account)?;
         let temp_state = Account::unpack(&temp_account.try_borrow_data()?)?;
 
         if temp_state.amount != params.amount {

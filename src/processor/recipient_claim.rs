@@ -15,7 +15,10 @@ use crate::{
     state::{RecipientSlot, RecipientSlotOwner, RecipientState},
 };
 
-use super::misc::{is_native_mint, pack_state_to_account, validate_receiver};
+use super::misc::{
+    is_native_mint, pack_state_to_account, validate_receiver, validate_token_account_owner,
+    validate_token_program,
+};
 
 fn claim_from_slot(stake_amount: u64, slot: &mut RecipientSlot, owner: &Pubkey) -> u64 {
     let total_weights: u16 = slot.shares.iter().map(|s| s.weights).sum();
@@ -43,6 +46,9 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     let recipient_account = next_account_info(accounts_iter)?;
     let token_program = next_account_info(accounts_iter)?;
     let system_program = next_account_info(accounts_iter)?;
+
+    validate_token_program(token_program)?;
+
     let mut recipient_state = RecipientState::try_from_slice(&recipient_account.try_borrow_data()?)?;
 
     if !payer.is_signer {
@@ -72,6 +78,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
             if slot_stake_account.key.ne(&slot.stake_addr) {
                 return Err(ProgramError::InvalidAccountData);
             }
+            validate_token_account_owner(slot_stake_account)?;
             let slot_stake_state = Account::unpack(&slot_stake_account.try_borrow_data()?)?;
             if slot_stake_state.mint.ne(&slot.token_addr) {
                 return Err(ProgramError::InvalidAccountData);

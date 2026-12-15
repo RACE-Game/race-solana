@@ -14,7 +14,10 @@ use crate::state::{players, GameStatus};
 use crate::state::GameState;
 use crate::{
     error::ProcessError,
-    processor::misc::{is_native_mint, pack_state_to_account},
+    processor::misc::{
+        is_native_mint, pack_state_to_account, validate_token_account_owner,
+        validate_token_program,
+    },
     state::EntryLock,
     types::CreateGameAccountParams,
 };
@@ -49,6 +52,8 @@ pub fn process(
     let recipient_account = next_account_info(accounts_iter)?;
 
     let system_program = next_account_info(accounts_iter)?;
+
+    validate_token_program(token_program)?;
 
     if recipient_account.data_is_empty() {
         return Err(ProgramError::InvalidAccountData);
@@ -92,11 +97,13 @@ pub fn process(
         }
     } else {
         // For SPL, use dedicated stake account.
+        validate_token_account_owner(token_account)?;
         let token_state = Mint::unpack_unchecked(&token_account.data.borrow())?;
         if !token_state.is_initialized {
             return Err(ProcessError::InvalidTokenMint)?;
         }
 
+        validate_token_account_owner(stake_account)?;
         let stake_state = Account::unpack(&stake_account.data.borrow())?;
         if stake_state.mint.ne(&token_account.key) {
             return Err(ProcessError::InvalidStakeAccount)?;

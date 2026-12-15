@@ -7,7 +7,7 @@ use crate::{
     types::AssignRecipientParams,
 };
 
-use super::misc::pack_state_to_account;
+use super::misc::{pack_state_to_account, validate_recipient_cap};
 
 #[inline(never)]
 pub fn process(
@@ -35,10 +35,7 @@ pub fn process(
         return Err(ProcessError::InvalidRecipientAddress)?;
     }
 
-    match recipient_state.cap_addr {
-        Some(cap_addr) if cap_addr.eq(payer.key) => {}
-        _ => return Err(ProcessError::NoRecipientUpdateCap)?,
-    }
+    validate_recipient_cap(&recipient_state, payer.key)?;
 
     for slot in recipient_state.slots.iter_mut() {
         for share in slot.shares.iter_mut() {

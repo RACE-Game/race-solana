@@ -288,6 +288,15 @@ pub enum ProcessError {
 
     #[error("Missing transactor address")]
     MissingTransactorAddress,
+
+    #[error("Invalid temporary token account")]
+    InvalidTemporaryTokenAccount,
+
+    #[error("Bonuses are full")]
+    BonusesAreFull,
+
+    #[error("Duplicated bonus identifier")]
+    DuplicatedBonusIdentifier,
 }
 
 impl From<ProcessError> for ProgramError {

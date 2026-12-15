@@ -7,6 +7,7 @@ use solana_program::{
     entrypoint::ProgramResult,
     msg,
     program::{invoke, invoke_signed},
+    program_error::ProgramError,
     program_pack::Pack,
     pubkey::Pubkey,
     rent::Rent,
@@ -17,12 +18,33 @@ use solana_program::{
 use spl_associated_token_account::get_associated_token_address;
 use spl_token::{instruction::transfer, state::Account};
 
-use crate::error::ProcessError;
+use crate::{error::ProcessError, state::RecipientState};
 
 const NATIVE_MINT: &str = "So11111111111111111111111111111111111111112";
 
 pub fn is_native_mint(mint: &Pubkey) -> bool {
     mint.eq(&Pubkey::from_str(NATIVE_MINT).unwrap())
+}
+
+pub fn validate_token_program(token_program: &AccountInfo<'_>) -> ProgramResult {
+    if !spl_token::check_id(token_program.key) {
+        return Err(ProgramError::IncorrectProgramId);
+    }
+    Ok(())
+}
+
+pub fn validate_token_account_owner(account: &AccountInfo<'_>) -> ProgramResult {
+    if account.owner.ne(&spl_token::id()) {
+        return Err(ProgramError::InvalidAccountOwner);
+    }
+    Ok(())
+}
+
+pub fn validate_recipient_cap(recipient: &RecipientState, signer: &Pubkey) -> ProgramResult {
+    match recipient.cap_addr {
+        Some(cap_addr) if cap_addr.eq(signer) => Ok(()),
+        _ => Err(ProcessError::NoRecipientUpdateCap.into()),
+    }
 }
 
 /// Validate if the receiver is owned by account.
@@ -41,6 +63,7 @@ pub fn validate_receiver(
                 account_key,
                 receiver_key
             );
+	    return Err(ProcessError::InvalidReceiverAddress)?;
         }
     } else {
         let ata = get_associated_token_address(account_key, mint);
@@ -65,6 +88,10 @@ pub fn transfer_spl<'a>(
     amount: Option<u64>,
     signer_seeds: &[&[&[u8]]],
 ) -> ProgramResult {
+    validate_token_program(token_program)?;
+    validate_token_account_owner(&source_account)?;
+    validate_token_account_owner(&dest_account)?;
+
     if Account::unpack(&dest_account.try_borrow_data()?).is_err() {
         return Err(ProcessError::ReceiverUninitialized)?;
     }
@@ -214,4 +241,109 @@ pub fn pack_state_to_account<'a, T: BorshSerialize>(
     borsh::to_writer(&mut account.try_borrow_mut_data()?[..], &state)?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use solana_program::program_error::ProgramError;
+
+    #[test]
+    fn validates_spl_token_program_id() {
+        let owner = Pubkey::new_unique();
+        let mut lamports = 0;
+        let mut data = [];
+        let token_program = spl_token::id();
+        let valid = AccountInfo::new(
+            &token_program,
+            false,
+            false,
+            &mut lamports,
+            &mut data,
+            &owner,
+            true,
+            0,
+        );
+        assert!(validate_token_program(&valid).is_ok());
+
+        let invalid_key = Pubkey::new_unique();
+        let invalid = AccountInfo::new(
+            &invalid_key,
+            false,
+            false,
+            &mut lamports,
+            &mut data,
+            &owner,
+            true,
+            0,
+        );
+        assert!(matches!(
+            validate_token_program(&invalid),
+            Err(ProgramError::IncorrectProgramId)
+        ));
+    }
+
+    #[test]
+    fn validates_spl_token_account_owner() {
+        let key = Pubkey::new_unique();
+        let mut lamports = 0;
+        let mut data = [];
+        let token_program = spl_token::id();
+        let valid = AccountInfo::new(
+            &key,
+            false,
+            false,
+            &mut lamports,
+            &mut data,
+            &token_program,
+            false,
+            0,
+        );
+        assert!(validate_token_account_owner(&valid).is_ok());
+
+        let invalid_owner = Pubkey::new_unique();
+        let invalid = AccountInfo::new(
+            &key,
+            false,
+            false,
+            &mut lamports,
+            &mut data,
+            &invalid_owner,
+            false,
+            0,
+        );
+        assert!(matches!(
+            validate_token_account_owner(&invalid),
+            Err(ProgramError::InvalidAccountOwner)
+        ));
+    }
+
+    #[test]
+    fn validates_recipient_cap() {
+        let cap = Pubkey::new_unique();
+        let unauthorized = Pubkey::new_unique();
+        let recipient = RecipientState {
+            is_initialized: true,
+            cap_addr: Some(cap),
+            slots: vec![],
+        };
+        assert!(validate_recipient_cap(&recipient, &cap).is_ok());
+
+        let expected: ProgramError = ProcessError::NoRecipientUpdateCap.into();
+        assert_eq!(
+            validate_recipient_cap(&recipient, &unauthorized),
+            Err(expected)
+        );
+
+        let recipient_without_cap = RecipientState {
+            is_initialized: true,
+            cap_addr: None,
+            slots: vec![],
+        };
+        let expected: ProgramError = ProcessError::NoRecipientUpdateCap.into();
+        assert_eq!(
+            validate_recipient_cap(&recipient_without_cap, &unauthorized),
+            Err(expected)
+        );
+    }
 }

@@ -13,8 +13,13 @@ use spl_token::{
 };
 
 use crate::{
-    error::ProcessError, processor::misc::{is_native_mint, pack_state_to_account},
-    state::{RecipientSlot, RecipientState}, types::CreateRecipientParams,
+    error::ProcessError,
+    processor::misc::{
+        is_native_mint, pack_state_to_account, validate_token_account_owner,
+        validate_token_program,
+    },
+    state::{RecipientSlot, RecipientState},
+    types::CreateRecipientParams,
 };
 
 #[inline(never)]
@@ -29,6 +34,8 @@ pub fn process(
     let recipient_account = next_account_info(accounts_iter)?;
     let token_program = next_account_info(accounts_iter)?;
     let system_program = next_account_info(accounts_iter)?;
+
+    validate_token_program(token_program)?;
 
     if recipient_account.try_borrow_data()?[0] != 0 {
         return Err(ProgramError::AccountAlreadyInitialized);
@@ -64,6 +71,7 @@ pub fn process(
                 return Err(ProcessError::InvalidSlotStakeAccount)?;
             }
         } else {
+            validate_token_account_owner(slot_stake_account)?;
             let stake_account_state = Account::unpack(&slot_stake_account.try_borrow_data()?)?;
             if stake_account_state.mint.ne(&slot.token_addr) {
                 return Err(ProgramError::InvalidArgument);
